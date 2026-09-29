@@ -18,9 +18,14 @@ _REPORT_RE = re.compile(r"^R?[+-]?\d{1,2}$")
 # Lenient standard callsign: 1-3 alnum prefix + digit + 1-4 alpha suffix,
 # optionally with a /P /M-style suffix.
 _CALL_RE = re.compile(r"^[A-Z0-9]{1,3}[0-9][A-Z]{1,4}(/[A-Z0-9]{1,4})?$")
+# Directed-CQ target between "CQ" and the calling station, mirroring the
+# wsjtx-3.0.2 ``DecodedText::CQersCall`` optional group
+# (``Decoder/decodedtext.cpp:110``): continents and activity tags are pure
+# alpha (NA/SA/EU/AF/AS/OC, DX, FD, POTA…), contest zones three digits.
+# Standard callsigns always carry a digit, so the two sets never overlap.
+_CQ_DIRECTIVE_RE = re.compile(r"^(?:[A-Z]{1,4}|\d{3})$")
 
 EOM = {"73", "RR73", "RRR"}
-_CQ_MODIFIERS = {"FD", "DX"}
 
 
 @dataclass
@@ -29,6 +34,7 @@ class ParsedMessage:
 
     text: str
     is_cq: bool = False
+    cq_directive: str = ""   # directed-CQ target ("OC", "DX", "POTA", …), if any
     to_call: str = ""        # destination callsign (first token pair member)
     from_call: str = ""      # originating callsign
     grid: str = ""
@@ -54,7 +60,8 @@ def parse_message(text: str) -> ParsedMessage:
 
     Supported standard shapes::
 
-        CQ [FD|DX] CALL [GRID]
+        CQ [DIRECTIVE] CALL [GRID]   (DIRECTIVE = DX/FD/continent/tag/zone)
+        CQDX CALL [GRID]             (glued DX form)
         CALL1 CALL2 [GRID]         (call/answer)
         CALL1 CALL2 -08            (signal report)
         CALL1 CALL2 R-10           (roger + report)
@@ -71,10 +78,15 @@ def parse_message(text: str) -> ParsedMessage:
         msg.is_standard = False
         return msg
 
-    if tokens[0] == "CQ":
+    if tokens[0] == "CQ" or tokens[0] == "CQDX":
         msg.is_cq = True
         idx = 1
-        if len(tokens) > 1 and tokens[1] in _CQ_MODIFIERS:
+        if tokens[0] == "CQDX":
+            msg.cq_directive = "DX"
+        elif len(tokens) > 1 and _CQ_DIRECTIVE_RE.match(tokens[1]):
+            # "CQ OC LZ936BA BG15B": OC addresses Oceania, LZ936BA is the
+            # calling station — never let the directive become the call.
+            msg.cq_directive = tokens[1].upper()
             idx = 2
         if len(tokens) > idx:
             msg.from_call = tokens[idx]

@@ -27,6 +27,53 @@ def test_cq_with_modifier(modifier: str) -> None:
     assert msg.grid == modifier.split()[3]
 
 
+@pytest.mark.parametrize(
+    ("text", "directive", "call", "grid"),
+    [
+        # Continent-directed CQ (WSJT-X CQersCall semantics): the directive
+        # addresses a region, the next token is the calling station — a reply
+        # must never key on the directive ("OC" was answered as a callsign).
+        ("CQ OC VK3ACF QF22", "OC", "VK3ACF", "QF22"),
+        ("CQ NA K1ABC FN42", "NA", "K1ABC", "FN42"),
+        ("CQ EU DL1ABC JO31", "EU", "DL1ABC", "JO31"),
+        ("CQ AS JA1ABC PM95", "AS", "JA1ABC", "PM95"),
+        ("CQ AF ZS6AAA KG33", "AF", "ZS6AAA", "KG33"),
+        ("CQ SA PY2ABC GG87", "SA", "PY2ABC", "GG87"),
+        # Activity tags and contest zones use the same slot.
+        ("CQ POTA W1AW FN31", "POTA", "W1AW", "FN31"),
+        ("CQ 001 W1AW FN31", "001", "W1AW", "FN31"),
+        # Glued DX form.
+        ("CQDX VK3ACF QF22", "DX", "VK3ACF", "QF22"),
+    ],
+)
+def test_directed_cq_keeps_real_callsign(
+    text: str, directive: str, call: str, grid: str
+) -> None:
+    msg = parse_message(text)
+    assert msg.is_cq and msg.is_standard
+    assert msg.cq_directive == directive
+    assert msg.from_call == call
+    assert msg.grid == grid
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "CQ 2E0AAA IO91",  # digit-bearing token is the callsign, not a directive
+        "CQ OC",           # directive without a calling station
+        "CQ OC VK3ACF",    # directed CQ without grid stays standard
+    ],
+)
+def test_directed_cq_edges(text: str) -> None:
+    msg = parse_message(text)
+    if text == "CQ OC":
+        assert msg.is_cq and not msg.is_standard
+        assert msg.cq_directive == "OC" and msg.from_call == ""
+    else:
+        assert msg.is_cq and msg.is_standard
+        assert msg.from_call == ("2E0AAA" if "2E0AAA" in text else "VK3ACF")
+
+
 def test_cq_without_grid() -> None:
     msg = parse_message("CQ K1ABC")
     assert msg.is_cq and msg.is_standard
