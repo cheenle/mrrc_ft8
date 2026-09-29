@@ -14,6 +14,10 @@ export interface ServerDecodeMessage {
 	mine: boolean;
 	is_new_dxcc: boolean;
 	entity: string;
+	// JTDX-style row highlight category computed server-side
+	// ("" | my_call | new_dxcc | new_dxcc_band | new_call | new_call_band |
+	//  new_grid | new_grid_band | worked).
+	highlight?: string;
 }
 
 export interface ServerDecodeBatch {

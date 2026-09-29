@@ -1,5 +1,46 @@
 # 14. Version History
 
+## Unreleased — 2026-09-29 — 双击回复丢失修复（click 序列双击判定）
+
+现场：移动 PWA 双击解码行回复"往往要点好几次"。根因：`candidates.js` 的
+`render()` 订阅了全部 state patch（rig 轮询 ~1–2 s 一次、select 自身也 patch
+`selected`），每次 `replaceChildren` 重建整列；本机 RTT 只有几毫秒，第一次
+click 的 `select()` 几乎必然在两次 click 之间完成重建 → 第二次 click 落在新
+节点上，浏览器不再派发 `dblclick`，reply 只能靠时隙边界服务器忙、RTT 超过
+双击间隔时碰运气。修复：改为 click 序列双击判定——以行身份
+（slot_id+freq+text）为键、600 ms 窗口内第二次 click 直接走原 `api.reply`
+路径，与 DOM 重建无关；单击语义不变（select，永不发射）。`sw.js` shell
+v15；`tests/web/test_static.py` 的双击 pin 改钉 `DBLCLICK_MS` + reply 路径。
+桌面客户端 React 行节点跨渲染保持稳定，原生 dblclick 不受此问题影响，未改。
+
+## Unreleased — 2026-09-29 — JTDX 风格解码行着色 + 定向 CQ 回复呼号修复
+
+现场：操作员参考本机 JTDX 的解码行颜色定义（`~/Library/Preferences/JTDX.ini`
+的 colorMyCall/colorNewDXCC/… 两套调色板），要求 MRRC-FT8 两端解码列表按同语义
+整行着色；同时发现回复 `CQ OC XXXXX Grid` 一类**定向 CQ** 时把 `OC` 当呼号回复。
+
+- **定向 CQ 修复**：`server/engine/msgparse.py` 原先只认 `{"FD","DX"}` 两个 CQ
+  修饰词，`CQ OC …` 的 `OC` 落进 `from_call` 且整行判非标准 → 前端 select/reply
+  拿到的 `call` 就是 `OC`。改为等价 WSJT-X `Decoder/decodedtext.cpp:110`
+  `CQersCall` 的可选指令组：`CQ` 后纯字母 1–4 位（大洲 NA/SA/EU/AF/AS/OC、DX、
+  FD、POTA 等活动标签）或三位分区号视为指令（新字段 `ParsedMessage.cq_directive`），
+  其后才是呼叫台呼号；粘连 `CQDX` 形式同义。标准呼号必含数字，与指令集不相交。
+  桌面端 `pskReporterSpot.ts` 本就按"含数字"判别，不受影响。
+- **着色分类**：`server/engine/dxcc.py` 新增 `WorkedIndex`（calls / call×band /
+  entities / entity×band / grid4 / grid4×band 六个 worked 集，与 dxcc_cache 同
+  时机在 `repository.dxcc_dirty` 时重建，`AppState.worked_index` 缓存）与纯函数
+  `decode_highlight`，优先级 my_call > new_dxcc > new_dxcc_band > new_call >
+  new_call_band > new_grid > new_grid_band > worked；`on_decode` 给每个解码 view
+  加 `highlight` 字段（`is_new_dxcc` 语义不变，auto-call 不受影响）。
+- **前端**：移动 PWA `candidates.js` 按分类加 `hl-*` 行背景（app.css 用 JTDX 暗色
+  主题调色板，三种配色方案通用；contrast/minimal 只调文字色）；桌面客户端
+  `App.tsx` Band Activity 行按同一分类加半透明行背景（`HIGHLIGHT_BG`）。现场
+  首报"颜色没变"即因初版把 hl 背景限制在 classic 方案（操作员用 contrast）。
+- Regressions：`tests/engine/test_msgparse.py` 定向 CQ 参数化 9 例 + 边界 3 例
+  （`CQ OC VK3ACF QF22` 等呼号/网格/指令断言）；`tests/engine/test_dxcc.py`
+  WorkedIndex 集合 + decode_highlight 全优先级链 10 断言。全量 849 passed
+  （不含 dsp 套件）+ `npm run build` 绿。
+
 ## Unreleased — 2026-08-31 — RUMLogNG duplicates: JTDX copy re-push + import completion-window dedupe
 
 现场：08-30 一天内 RUMLogNG 又出现 18 对重复（EX7CQ 于 08-23 同因）。逐对核对 FT8 库与日志，根因两层：

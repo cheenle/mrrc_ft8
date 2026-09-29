@@ -41,7 +41,8 @@ venv/bin/python -m pytest tests/
 | `dsp/wsjt_test_hooks.f90` | 仅 `MRRC_FT8_TEST_HOOKS=ON` 时编译的非生产 direct-A8 测试入口 |
 | `server/core/` | DSP Worker/supervisor；ctypes 绑定 wsjt_core；全局 DSP lock |
 | `server/engine/adif_import.py` | JTDX `wsjtx_log.adi` 容错解析（容忍半行写入）+ 去重键 `(dx_call, utc开始日期, started_utc, band)`（跨午夜 QSO 以开始日为准）+ 完成时刻 ±120 s 跨源窗口去重（防 RUMLogNG 拉取行因 TIME_ON 偏差被再导入）+ `sync_jtdx_log` 幂等增量导入；启动 + 每小时由 main.py 调度 |
-| `server/engine/dxcc.py` | 仓库内 `cty.dat`（country-files ADIF 格式）解析 + 呼号→DXCC 实体 lookup（`=`精确 / `(23)`数字替换 / 最长前缀）+ `dxcc_summary` 全量统计（总数/实体列表/波段矩阵） |
+| `server/engine/msgparse.py` | 37 字符解码文本→结构化字段（等价 WSJT-X `decodedtext.cpp` 最小子集）；定向 CQ 指令识别（`CQ OC/NA/…` 大洲、`POTA` 等活动标签、三位分区号、粘连 `CQDX`，等价 `CQersCall` 可选组）——指令永不成为回复呼号 |
+| `server/engine/dxcc.py` | 仓库内 `cty.dat`（country-files ADIF 格式）解析 + 呼号→DXCC 实体 lookup（`=`精确 / `(23)`数字替换 / 最长前缀）+ `dxcc_summary` 全量统计（总数/实体列表/波段矩阵）+ `worked_index`/`decode_highlight` JTDX 风格解码行分类（`highlight` 字段：my_call/new_dxcc[/band]/new_call[/band]/new_grid[/band]/worked，优先级从高到低） |
 | `server/main.py` 自动呼叫 | decode 消息带 `is_new_dxcc`（实体已通联判定）；开关 `auto_call_new_dxcc` 开启后服务端对第一个新 DXCC CQ 自动通联（`auto_call_candidate` 纯函数 + `safety.arm` + `sequencer.reply_to`，不打断当前 QSO） |
 | `server/engine/band_hunter.py` | NFR-088 波段猎人：轮询外部 `/api/band_hunt`（HTTP 唯一跨库边界，pskreporter 侧），`rank_bands`/`decide_switch` 纯函数过滤已通联实体并排序（pskreporter 实体名→cty 规范名归一化：Germany/Malaysia/Turkey 别名）；`MRRC_FT8_BAND_HUNT_URL`（默认空=关闭）+ 设置 `auto_band_hunt` 双闸门；空闲时经现有 rig 调谐路径切频，再由自动呼叫闭环 |
 | `server/engine/` | 编排器（UTC 时隙）、音频 RX/TX、rig（rigctld）、sequencer、TX 链路（dsp_encode 编码、tx_driver 时隙奇偶泵 + I9 决策窗口/fit guard + TX 频率跟随 sequencer 伙伴偏移、tx_frequency 占用环/CQ 空闲频点、cq_loop 自动 CQ 循环、qso_log 落库助手）、waterfall（3 kHz 频谱）、ADIF；音频采集运行在独立子进程（capture_proc，进程边界隔离 CoreAudio 会话退化）；UtcRing 按绝对序号 `X % capacity` 寻址；device_config（`data/device-config.json` 读写、原子写、优先级合并；rig 型号/串口/波特率/停止位/模式 + 音频 in/out 独立设备与输入声道） |

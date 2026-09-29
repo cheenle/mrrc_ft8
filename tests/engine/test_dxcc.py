@@ -257,3 +257,80 @@ def test_lookup_speed_smoke() -> None:
         db.lookup(c)
     elapsed = time.perf_counter() - t0
     assert elapsed < 2.0, f"{elapsed:.2f}s for {len(calls)} lookups"
+
+
+# ---- worked index + JTDX-style decode highlight -----------------------------
+
+from server.engine.dxcc import decode_highlight, worked_index
+
+
+def _repo(*rows: tuple[str, str, str]) -> Repository:
+    repo = Repository(":memory:")
+    for i, (call, grid, band) in enumerate(rows):
+        repo.record_qso(
+            QSORecord(
+                my_call="M0XX", my_grid="IO91",
+                dx_call=call, dx_grid=grid, band=band,
+            ),
+            completed_epoch=1700000000.0 + i,
+        )
+    return repo
+
+
+def test_worked_index_collects_any_band_and_per_band_sets(tmp_path) -> None:
+    path = tmp_path / "cty.dat"
+    path.write_text(FIXTURE2)
+    cty = load_cty(str(path))
+    idx = worked_index(
+        _repo(("BI1TX", "OM89", "20m"), ("JA1YAD", "PM95", "40m")), cty
+    )
+    assert idx.calls == {"BI1TX", "JA1YAD"}
+    assert idx.call_band == {("BI1TX", "20m"), ("JA1YAD", "40m")}
+    assert idx.entities == {"China", "Japan"}
+    assert idx.entity_band == {("China", "20m"), ("Japan", "40m")}
+    assert idx.grids == {"OM89", "PM95"}
+    assert idx.grid_band == {("OM89", "20m"), ("PM95", "40m")}
+
+
+def test_decode_highlight_priority(tmp_path) -> None:
+    path = tmp_path / "cty.dat"
+    path.write_text(FIXTURE2)
+    cty = load_cty(str(path))
+    idx = worked_index(
+        _repo(
+            ("BI1TX", "OM89", "20m"),   # China, 20m
+            ("BY1OK", "OL00", "40m"),   # China, 40m (other call, same entity)
+            ("JA1YAD", "PM95", "40m"),  # Japan, 40m
+            ("JA1YAD", "QL00", "20m"),  # Japan, 20m (grid QL00)
+        ),
+        cty,
+    )
+
+    def hl(**kw: object) -> str:
+        args = dict(
+            call="", grid="", entity="", band="20m",
+            to_me=False, mine=False, index=idx,
+        )
+        args.update(kw)
+        return decode_highlight(**args)  # type: ignore[arg-type]
+
+    # Addressed-to-me wins over everything; own echoes stay uncoloured.
+    assert hl(call="BI1TX", to_me=True) == "my_call"
+    assert hl(call="BI1TX", mine=True) == ""
+    # No index / no call: nothing to compare against.
+    assert hl(call="BI1TX", index=None) == ""
+    assert hl(grid="OM89") == ""
+    # Entity never worked → new DXCC (any band).
+    assert hl(call="3B8CW", grid="LG99", entity="Mauritius") == "new_dxcc"
+    # Entity worked, but not on this band → new DXCC on band.
+    assert hl(call="JA1YAD", grid="PM95", entity="Japan", band="15m") == "new_dxcc_band"
+    # Entity+band worked, brand-new call → new call.
+    assert hl(call="BY9ZZ", grid="OM99", entity="China") == "new_call"
+    # Call worked on another band only → new call on band.
+    assert hl(call="BI1TX", grid="OM89", entity="China", band="40m") == "new_call_band"
+    # Call+band worked, grid never worked → new grid.
+    assert hl(call="JA1YAD", grid="QF22", entity="Japan") == "new_grid"
+    # Grid worked on another band only → new grid on band.
+    assert hl(call="JA1YAD", grid="PM95", entity="Japan") == "new_grid_band"
+    # Everything worked → worked.
+    assert hl(call="JA1YAD", grid="QL00", entity="Japan") == "worked"

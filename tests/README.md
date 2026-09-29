@@ -63,10 +63,17 @@ idempotent/double-start lifecycle rules, `not_running` after stop and
 failure-carrying transition callbacks.
 
 Engine message/sequencer tests are hardware-free. The parser suite covers CQ
-(with FD/DX modifiers and invalid-callsign rejection), directed grid, report
+(with directed-CQ directives per WSJT-X `CQersCall` — continents such as
+`CQ OC`, activity tags, three-digit zones and the glued `CQDX` form, each
+verified to keep the real calling station as the reply callsign — plus
+FD/DX modifiers and invalid-callsign rejection), directed grid, report
 and R+report shapes, all three end-of-message tokens including their regex
 collisions with grid/report shapes, hash callsigns, free text, whitespace
-normalization, base-callsign stripping and CQ-aware addressing. The sequencer
+normalization, base-callsign stripping and CQ-aware addressing. The DXCC
+suite covers cty.dat parsing/lookup, `dxcc_summary`, and the JTDX-style
+`WorkedIndex`/`decode_highlight` priority chain (my-call > new entity >
+new entity-on-band > new call > new call-on-band > new grid > new
+grid-on-band > worked). The sequencer
 suite drives both complete QSO flows (CQ side and answerer), the NFR-055
 one-plus-three retransmission budget and its partner-progress reset, retry
 exhaustion with retained context, anti-QRM partner-loss auto-stop,

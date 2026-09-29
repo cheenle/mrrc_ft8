@@ -674,18 +674,25 @@ def create_server(
                         )
                         safety.clear_fault(Interlock.AUDIO)
                         _restart_verify["hot_silent"] = 0
-            from .engine.dxcc import get_cty_database
+            from .engine.dxcc import decode_highlight, get_cty_database
 
             # P1 (2026-08-05): is_new_dxcc 判定必须用最新 worked 集。
             # 修复前 cache 仅在启动/band_hunt 时刷新, QSO 写库后 (dxcc_dirty)
             # 若 band_hunt 关闭则永不刷新 → 刚通联的实体仍被判为 new,
             # auto-call 会重复呼叫同一站。同步重建仅在 dirty 时发生
             # （dxcc_summary 索引化后 ~0.2s, 每 15s slot 至多一次）。
-            if state.dxcc_cache is None or state.repository.dxcc_dirty:
-                from .engine.dxcc import dxcc_summary
+            if (
+                state.dxcc_cache is None
+                or state.worked_index is None
+                or state.repository.dxcc_dirty
+            ):
+                from .engine.dxcc import dxcc_summary, worked_index
 
                 try:
                     state.dxcc_cache = dxcc_summary(
+                        state.repository, get_cty_database()
+                    )
+                    state.worked_index = worked_index(
                         state.repository, get_cty_database()
                     )
                     state.repository.dxcc_dirty = False
@@ -699,6 +706,7 @@ def create_server(
                 if state.dxcc_cache is not None
                 else None
             )
+            band_now = band_from_freq_hz(state.radio_freq_hz or 0)
             views = []
             for message in slot_decode.messages:
                 view = decode_message_view(message, config.my_call)
@@ -713,6 +721,15 @@ def create_server(
                         view["is_new_dxcc"] = (
                             bool(entity) and entity[0] not in worked_dxcc
                         )
+                view["highlight"] = decode_highlight(
+                    call=view["call"],
+                    grid=view["grid"],
+                    entity=view["entity"],
+                    band=band_now,
+                    to_me=view["to_me"],
+                    mine=view["mine"],
+                    index=state.worked_index,
+                )
                 views.append(view)
             batch = {
                 "slot_id": slot_decode.slot_id,

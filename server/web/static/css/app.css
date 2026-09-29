@@ -294,6 +294,41 @@ button.stop {
 .candidate.late {
 	opacity: 0.55;
 }
+/* JTDX-style whole-row highlights (server `highlight` category).  Palette
+   mirrors the JTDX dark-theme colour settings; declared after .to-me so an
+   addressed new-DXCC row keeps the value-colour background. */
+.candidate.hl-my_call {
+	background: #bf0000;
+	color: #ffffff;
+}
+.candidate.hl-new_dxcc {
+	background: #800080;
+	color: #ffffff;
+}
+.candidate.hl-new_dxcc_band {
+	background: #805e58;
+	color: #ffffff;
+}
+.candidate.hl-new_call {
+	background: #606000;
+	color: #ffffff;
+}
+.candidate.hl-new_call_band {
+	background: #a0a030;
+	color: #101010;
+}
+.candidate.hl-new_grid {
+	background: #6b3833;
+	color: #ffffff;
+}
+.candidate.hl-new_grid_band {
+	background: #409090;
+	color: #101010;
+}
+.candidate.hl-worked {
+	background: #004101;
+	color: #c8e6c9;
+}
 /* Selection must stay visible on addressed-to-me rows (same (0,2,0) tie otherwise). */
 #candidate-list .candidate.selected {
 	background: #22405c;

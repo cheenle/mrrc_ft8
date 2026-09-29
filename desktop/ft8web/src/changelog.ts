@@ -17,6 +17,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-09-29',
+    title: 'JTDX-style decode row colours + directed-CQ reply fix',
+    features: [
+      'Band Activity rows now carry JTDX-style whole-row highlights from the server: magenta for a new DXCC entity, amber for a new callsign, teal for a new grid, green for an already-worked call and red when someone calls you.',
+    ],
+    fixes: [
+      'Directed CQ messages such as "CQ OC VK3ACF QF22" now reply to the real calling station — the continent/activity directive (OC, NA, POTA, …) is no longer mistaken for the callsign.',
+    ],
+  },
+  {
     date: '2026-08-04',
     title: 'Compound callsign support',
     features: [

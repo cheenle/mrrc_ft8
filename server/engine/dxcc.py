@@ -225,6 +225,104 @@ def dxcc_summary(repository, cty: CtyDatabase) -> DxccSummary:
     )
 
 
+@dataclass
+class WorkedIndex:
+    """Worked-before sets over the canonical QSO log (void rows excluded).
+
+    Drives JTDX-style decode highlighting: any-band vs current-band variants
+    for entity, base callsign and 4-char grid, mirroring the WSJT-X/JTDX
+    colour semantics (new entity > new call > new grid > worked).
+    """
+
+    calls: set[str] = field(default_factory=set)
+    call_band: set[tuple[str, str]] = field(default_factory=set)
+    entities: set[str] = field(default_factory=set)
+    entity_band: set[tuple[str, str]] = field(default_factory=set)
+    grids: set[str] = field(default_factory=set)
+    grid_band: set[tuple[str, str]] = field(default_factory=set)
+
+
+def worked_index(repository, cty: CtyDatabase) -> WorkedIndex:
+    """Single full scan of non-void QSOs into :class:`WorkedIndex`."""
+
+    idx = WorkedIndex()
+    lookup_cache: dict[str, tuple[str, str] | None] = {}
+    for qso in repository.list_qsos(include_void=False):
+        base = str(qso.dx_call or "").split("/")[0].upper()
+        band = str(qso.band or "")
+        if base:
+            idx.calls.add(base)
+            if band:
+                idx.call_band.add((base, band))
+        if qso.dx_call not in lookup_cache:
+            lookup_cache[qso.dx_call] = cty.lookup(qso.dx_call)
+        result = lookup_cache[qso.dx_call]
+        if result is not None:
+            idx.entities.add(result[0])
+            if band:
+                idx.entity_band.add((result[0], band))
+        grid4 = str(qso.dx_grid or "")[:4].upper()
+        if len(grid4) == 4:
+            idx.grids.add(grid4)
+            if band:
+                idx.grid_band.add((grid4, band))
+    return idx
+
+
+# JTDX-style row highlight categories, highest value first.  Empty string
+# means "no highlight" (plain CQ / non-standard / own echo rows).
+HIGHLIGHT_MY_CALL = "my_call"
+HIGHLIGHT_NEW_DXCC = "new_dxcc"
+HIGHLIGHT_NEW_DXCC_BAND = "new_dxcc_band"
+HIGHLIGHT_NEW_CALL = "new_call"
+HIGHLIGHT_NEW_CALL_BAND = "new_call_band"
+HIGHLIGHT_NEW_GRID = "new_grid"
+HIGHLIGHT_NEW_GRID_BAND = "new_grid_band"
+HIGHLIGHT_WORKED = "worked"
+
+
+def decode_highlight(
+    *,
+    call: str,
+    grid: str,
+    entity: str,
+    band: str,
+    to_me: bool,
+    mine: bool,
+    index: WorkedIndex | None,
+) -> str:
+    """One JTDX-style highlight category for a decode view (pure function).
+
+    ``to_me`` wins outright (someone calls us); own echoes stay uncoloured
+    (the front ends paint them red already).  Without a worked index or an
+    originator call there is nothing to compare against.
+    """
+
+    if to_me:
+        return HIGHLIGHT_MY_CALL
+    if mine or not call or index is None:
+        return ""
+    base = call.split("/")[0].upper()
+    grid4 = (grid or "")[:4].upper()
+    if len(grid4) != 4:
+        grid4 = ""
+    if entity:
+        if entity not in index.entities:
+            return HIGHLIGHT_NEW_DXCC
+        if band and (entity, band) not in index.entity_band:
+            return HIGHLIGHT_NEW_DXCC_BAND
+    if base not in index.calls:
+        return HIGHLIGHT_NEW_CALL
+    if band and (base, band) not in index.call_band:
+        return HIGHLIGHT_NEW_CALL_BAND
+    if grid4:
+        if grid4 not in index.grids:
+            return HIGHLIGHT_NEW_GRID
+        if band and (grid4, band) not in index.grid_band:
+            return HIGHLIGHT_NEW_GRID_BAND
+    return HIGHLIGHT_WORKED
+
+
 _cty_db: CtyDatabase | None = None
 
 

@@ -134,12 +134,12 @@ signal and is never part of the production surface.
 | `rig.py` | Async rigctld TCP client only |
 | `safety.py` | Interlocks, PTT watchdog, idempotent priority STOP |
 | `sequencer.py` | One-QSO transitions, Tx1–Tx6, retry and terminal behavior; carries the per-QSO TX phase (UC-003 opposite slot) |
-| `msgparse.py` | Supported standard-message parsing and validation |
+| `msgparse.py` | Supported standard-message parsing and validation; directed-CQ directive recognition (`CQ OC/NA/…`, activity tags, 3-digit zones, glued `CQDX`, mirroring WSJT-X `CQersCall`) so the directive never becomes the reply callsign |
 | `repository.py` | SQLite transactions, retention and schema migrations |
 | `adif.py` | ADIF generation/export from canonical QSO data |
 | `adif_import.py` | JTDX ADIF export parser + idempotent incremental import (`sync_jtdx_log`); dedupe key `(dx_call, utc start date, started_utc, band)` — midnight crossers key on the start date (ADIF `qso_date`), not the completion date; `source='jtdx'` rows |
-| `dxcc.py` | cty.dat parser + callsign→DXCC lookup + full-scan summary (total / entities / by_band) |
-| `main.py` auto-call | `is_new_dxcc` decode marking + `auto_call_candidate` decision + `_auto_call` (safety-armed sequencer reply, audit) |
+| `dxcc.py` | cty.dat parser + callsign→DXCC lookup + full-scan summary (total / entities / by_band) + `WorkedIndex`/`decode_highlight` JTDX-style row classification (`highlight`: my_call > new entity[/band] > new call[/band] > new grid[/band] > worked) |
+| `main.py` auto-call | `is_new_dxcc` + `highlight` decode marking (WorkedIndex rebuilt with the DXCC cache on `dxcc_dirty`) + `auto_call_candidate` decision + `_auto_call` (safety-armed sequencer reply, audit) |
 
 ## 11.3 Web Layer
 

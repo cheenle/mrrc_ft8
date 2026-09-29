@@ -20,6 +20,14 @@ function rowText(c) {
 
 export function createCandidates(listElement) {
 	const STALE_AFTER_MS = 10 * 60_000;
+	// Native dblclick is unreliable here: every state patch re-renders this
+	// list (replaceChildren), and the first click's select() round trip
+	// usually lands between the two clicks — the rebuilt row node swallows
+	// the dblclick and Reply silently needs several attempts. Detect the
+	// double click on the click sequence keyed by row identity instead, so
+	// DOM rebuilds between the clicks cannot lose it.
+	const DBLCLICK_MS = 600;
+	let lastClick = { key: null, t: 0 };
 
 	function separatorText(slotId, freqHz) {
 		const utc = slotUtc(slotId);
@@ -66,6 +74,10 @@ export function createCandidates(listElement) {
 			if (candidate.is_new_dxcc) item.classList.add("new-dxcc");
 			if (candidate.to_me) item.classList.add("to-me");
 			if (candidate.mine) item.classList.add("mine");
+			// JTDX-style whole-row highlight (server-computed category); the
+			// background palette is scheme-independent, text colours still
+			// follow the selected scheme.
+			if (candidate.highlight) item.classList.add(`hl-${candidate.highlight}`);
 			if (candidate.late) item.classList.add("late");
 			if (now - (candidate._t || 0) > STALE_AFTER_MS)
 				item.classList.add("stale");
@@ -76,8 +88,17 @@ export function createCandidates(listElement) {
 			else if (hidden.colorScheme === "minimal")
 				item.classList.add("scheme-minimal");
 			item.textContent = rowText(candidate);
-			item.addEventListener("click", () => select(candidate));
-			item.addEventListener("dblclick", () => reply(candidate));
+			item.addEventListener("click", () => {
+				const key = `${candidate.slot_id}:${candidate.freq}:${candidate.text}`;
+				const now = Date.now();
+				if (lastClick.key === key && now - lastClick.t <= DBLCLICK_MS) {
+					lastClick = { key: null, t: 0 };
+					void reply(candidate);
+					return;
+				}
+				lastClick = { key, t: now };
+				void select(candidate);
+			});
 			items.push(item);
 		}
 		listElement.replaceChildren(...items);
@@ -110,7 +131,7 @@ export function createCandidates(listElement) {
 	}
 
 	async function reply(candidate) {
-		// Double-click = select + Reply in ONE round trip: the fit deadline is
+		// Second click of a double-click = Reply in ONE round trip: the fit deadline is
 		// only ~2.2 s into the slot, so the arm must race it, not waste RTTs on
 		// a separate select (the lease-less case mirrors select() below).
 		let result = await api.reply(candidate);

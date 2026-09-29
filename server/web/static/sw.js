@@ -1,7 +1,7 @@
 // App-shell service worker. API and WebSocket traffic is NEVER cached:
 // stale safety state is worse than no state.
 
-const CACHE = "mrrc-ft8-shell-v13";
+const CACHE = "mrrc-ft8-shell-v15";
 const SHELL = [
   "/static/index.html",
   "/static/css/app.css",

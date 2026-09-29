@@ -185,6 +185,7 @@ class AppState:
     _rig_level_cache: dict[str, Any] | None = None  # transient rig level probe cache
     last_tx: dict[str, Any] | None = None  # last transmitted message (desktop client)
     dxcc_cache: Any = None  # cached DxccSummary; rebuilt when repository.dxcc_dirty
+    worked_index: Any = None  # cached WorkedIndex; rebuilt with dxcc_cache
     band_hunt_url: str | None = None  # pskreporter /api/band_hunt (NFR-088); None = off
     band_hunt_cache: _BandHuntCache = field(default_factory=_BandHuntCache)
     device_config: Any = None  # DeviceConfigStore when wired
@@ -235,10 +236,13 @@ async def _fresh_dxcc_cache(state: Any) -> None:
     since the last build (repository.dxcc_dirty).  Runs the scan off-thread;
     sub-second thanks to the indexed lookup (Task 1)."""
     if state.dxcc_cache is None or state.repository.dxcc_dirty:
-        from ..engine.dxcc import dxcc_summary
+        from ..engine.dxcc import dxcc_summary, worked_index
 
         state.dxcc_cache = await asyncio.to_thread(
             dxcc_summary, state.repository, _cty_database()
+        )
+        state.worked_index = await asyncio.to_thread(
+            worked_index, state.repository, _cty_database()
         )
         state.repository.dxcc_dirty = False
 

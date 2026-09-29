@@ -31,6 +31,8 @@ export interface FT8DecodedMessage {
 	isNewDxcc?: boolean;
 	// DXCC entity name (cty.dat) appended after the message text.
 	entity?: string;
+	// JTDX-style row highlight category from the server decode view.
+	highlight?: string;
 }
 
 // --- Server decode → row mapping (Task 7) ------------------------------------
@@ -62,6 +64,7 @@ function serverMessageToRow(
 		slotId,
 		isNewDxcc: m.is_new_dxcc,
 		entity: m.entity || "",
+		highlight: m.highlight || "",
 	};
 }
 
@@ -113,6 +116,22 @@ function DxccBadges({
 		</>
 	);
 }
+
+// --- JTDX-style row highlights (server categories) --------------------------
+// The server classifies every decode against the worked log (WorkedIndex) and
+// sends one category per row; the backgrounds mirror the JTDX dark-theme
+// colour settings (MyCall red, new DXCC magenta, new call amber, new grid
+// teal, worked green).
+const HIGHLIGHT_BG: Record<string, string> = {
+	my_call: "rgba(191, 0, 0, 0.75)",
+	new_dxcc: "rgba(128, 0, 128, 0.75)",
+	new_dxcc_band: "rgba(128, 94, 88, 0.75)",
+	new_call: "rgba(96, 96, 0, 0.8)",
+	new_call_band: "rgba(160, 160, 48, 0.8)",
+	new_grid: "rgba(107, 56, 51, 0.8)",
+	new_grid_band: "rgba(64, 144, 144, 0.8)",
+	worked: "rgba(0, 65, 1, 0.8)",
+};
 
 // Row → server candidate (Task 9): /operation/select|reply take the raw
 // DecodeCandidate shape. The Active QSO window prepends "<- " to incoming
@@ -1310,6 +1329,11 @@ export default function App() {
 											onDoubleClick={() => {
 												void handleReplyRow(log);
 											}}
+											style={
+												log.highlight && HIGHLIGHT_BG[log.highlight]
+													? { backgroundColor: HIGHLIGHT_BG[log.highlight] }
+													: undefined
+											}
 											className="grid grid-cols-[55px_40px_60px_1fr] gap-2 hover:bg-btn cursor-pointer p-1 rounded transition-colors group text-[11px] items-center"
 										>
 											<span className="text-zinc-500">{log.time}</span>

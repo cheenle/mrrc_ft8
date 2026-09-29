@@ -124,7 +124,8 @@ def test_candidates_render_band_activity_columns() -> None:
     js = (STATIC / "js" / "candidates.js").read_text(encoding="utf-8")
     for field in ("snr", "dt", "freq", "text", "slot_id"):
         assert field in js
-    assert "dblclick" in js  # double-click replies (same api.reply path)
+    assert "DBLCLICK_MS" in js  # second click inside the window replies
+    assert "void reply(candidate)" in js  # same api.reply path as before
 
 
 def test_candidate_tap_never_fails_silently() -> None:
